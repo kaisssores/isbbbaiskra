@@ -1,5 +1,8 @@
 name: Iskra continued training
 on:
+  push:
+    paths:
+      - ".github/workflows/iskra-train.yml"
   workflow_dispatch:
     inputs:
       steps:
