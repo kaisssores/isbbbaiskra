@@ -2,6 +2,7 @@ name: Iskra continued training
 on:
   push:
     paths:
+      - "core/continue_train.py"
       - ".github/workflows/iskra-train.yml"
   workflow_dispatch:
     inputs:
@@ -15,21 +16,32 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-      - name: Extract project and inspect training pipeline
+      - name: Extract project
         run: |
           set -euxo pipefail
           mkdir -p work
           unzip -q Iskra-2.0.0-final-download.zip -d work
-          find work -type f | sort | head -300
-          echo "=== TRAINING ENTRYPOINTS ==="
-          find work -type f \( -name 'train.py' -o -iname '*token*.py' -o -iname '*dataset*.py' -o -iname '*model*.py' -o -iname '*checkpoint*' \) -print
-          echo "=== PYTHON PROJECT CONFIG ==="
-          find work -type f \( -name 'requirements*.txt' -o -name 'pyproject.toml' -o -name 'setup.py' \) -print
-          echo "=== DOMAIN DATA ==="
-          cat training/iskra_domain_clean.jsonl
-      - name: Publish inspected source
+          ROOT="$(find work -type f -path '*/core/train.py' -print -quit | xargs dirname)"
+          test -n "$ROOT"
+          cp core/continue_train.py "$ROOT/continue_train.py"
+          mkdir -p "$(dirname "$ROOT")/training"
+          cp training/iskra_domain_clean.jsonl "$(dirname "$ROOT")/training/iskra_domain_clean.jsonl"
+          echo "CORE_ROOT=$ROOT" >> "$GITHUB_ENV"
+      - name: Install PyTorch
+        run: python -m pip install --upgrade pip torch
+      - name: Continue from existing checkpoint and expand vocabulary
+        run: |
+          set -euxo pipefail
+          cd "$CORE_ROOT"
+          python continue_train.py --steps "${{ github.event.inputs.steps || '7600' }}" --seq 64 --batch 4 --vocab 768
+      - name: Upload trained weights, tokenizer and metrics
         uses: actions/upload-artifact@v4
         with:
-          name: iskra-training-source-inspection
-          path: work/
-          retention-days: 7
+          name: iskra-continued-training
+          path: |
+            **/core/checkpoints/continued.pt
+            **/core/checkpoints/tokenizer_extended.txt
+            **/core/checkpoints/continued_report.json
+            **/core/checkpoints/continued_history.json
+          if-no-files-found: error
+          retention-days: 30
