@@ -78,12 +78,19 @@ def main():
     old=torch.load(ck/'best.pt',map_location='cpu',weights_only=False)
     state=old['model'];old_n=state['tok.weight'].shape[0]
     if old_n!=oldtok.vocab_size:raise RuntimeError('checkpoint/tokenizer vocabulary mismatch')
+    old_eos,old_pad=oldtok.eos_id,oldtok.pad_id
+    new_eos,new_pad=tok.eos_id,tok.pad_id
     model_state=model.state_dict()
     for k,v in state.items():
         if k in ('tok.weight','lm_head.weight'):
-            model_state[k][:old_n].copy_(v)
-            if model_state[k].shape[0]>old_n:
-                torch.nn.init.normal_(model_state[k][old_n:],mean=0,std=.02)
+            # Preserve byte and old BPE rows; move EOS/PAD to their new IDs.
+            model_state[k][:old_eos].copy_(v[:old_eos])
+            model_state[k][new_eos].copy_(v[old_eos])
+            model_state[k][new_pad].copy_(v[old_pad])
+            special={new_eos,new_pad}
+            for row in range(old_eos,model_state[k].shape[0]):
+                if row not in special:
+                    torch.nn.init.normal_(model_state[k][row:row+1],mean=0,std=.02)
         elif k in model_state and model_state[k].shape==v.shape:model_state[k].copy_(v)
         elif k.startswith('pos.') and k in model_state:
             n=min(v.shape[0],model_state[k].shape[0]);model_state[k][:n].copy_(v[:n])
