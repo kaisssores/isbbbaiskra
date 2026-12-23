@@ -1,0 +1,65 @@
+name: Build Improved Iskra APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-improved-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Extract and improve generation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir project
+          unzip -q Iskra-2.0.0-final-download.zip -d project
+          ROOT="$(find project -type f -path '*/app/src/main/assets/Iskra.html' -print -quit | xargs dirname | xargs dirname | xargs dirname | xargs dirname)"
+          HTML="$ROOT/app/src/main/assets/Iskra.html"
+          test -f "$HTML"
+          python3 - "$HTML" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          s=p.read_text(encoding='utf-8')
+          changes=0
+          def replace(old,new,label):
+              global s,changes
+              if old not in s:
+                  raise SystemExit(f'Expected source fragment missing: {label}')
+              s=s.replace(old,new,1); changes+=1
+          replace("mode='chat',temp=.5", "mode='chat',temp=.78", "generation temperature")
+          replace("const id=pick(lg,out);if(id===2)break;", "if(out.length<10)lg[2]=-1e9;const id=pick(lg,out);if(id===2)break;", "minimum generation length")
+          replace("if(!any)b.s.textContent='(пусто)';", "if(!any)b.s.textContent='Не получилось сгенерировать ответ. Попробуй переформулировать.';", "empty generation message")
+          p.write_text(s,encoding='utf-8')
+          print(f'Applied {changes} generation improvements to {p}')
+          PY
+      - name: Validate source and build APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$(find project -type f -path '*/settings.gradle*' -print -quit | xargs dirname)"
+          test -n "$ROOT"
+          HTML="$ROOT/app/src/main/assets/Iskra.html"
+          grep -q "temp=.78" "$HTML"
+          grep -q "out.length<10" "$HTML"
+          cd "$ROOT"
+          gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iskra-improved-debug-apk
+          path: project/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
