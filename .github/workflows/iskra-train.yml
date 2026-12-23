@@ -1,4 +1,4 @@
-name: Iskra continued training
+name: Iskra chunked continued training
 on:
   push:
     paths:
@@ -6,17 +6,21 @@ on:
       - ".github/workflows/iskra-train.yml"
   workflow_dispatch:
     inputs:
-      steps:
-        description: "Additional optimizer steps"
+      total_steps:
+        description: "Total additional optimizer steps"
         required: true
         default: "7600"
+      chunk_steps:
+        description: "Steps per saved chunk"
+        required: true
+        default: "300"
 jobs:
   train:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-      - name: Extract project
+      - name: Extract project and prepare corpus
         run: |
           set -euxo pipefail
           mkdir -p work
@@ -29,12 +33,31 @@ jobs:
           echo "CORE_ROOT=$ROOT" >> "$GITHUB_ENV"
       - name: Install PyTorch
         run: python -m pip install --upgrade pip torch
-      - name: Continue from existing checkpoint and expand vocabulary
+      - name: Train in resumable chunks
+        env:
+          TOTAL_STEPS: ${{ github.event.inputs.total_steps || '7600' }}
+          CHUNK_STEPS: ${{ github.event.inputs.chunk_steps || '300' }}
         run: |
           set -euxo pipefail
           cd "$CORE_ROOT"
-          python continue_train.py --steps "${{ github.event.inputs.steps || '7600' }}" --seq 64 --batch 4 --vocab 768
-      - name: Upload trained weights, tokenizer and metrics
+          total="$TOTAL_STEPS"
+          chunk="$CHUNK_STEPS"
+          test "$total" -gt 0
+          test "$chunk" -gt 0
+          completed=0
+          while [ "$completed" -lt "$total" ]; do
+            remaining=$((total - completed))
+            current="$chunk"
+            if [ "$remaining" -lt "$current" ]; then current="$remaining"; fi
+            if [ "$completed" -eq 0 ]; then
+              python continue_train.py --steps "$current" --seq 64 --batch 4 --vocab 768
+            else
+              python continue_train.py --steps "$current" --seq 64 --batch 4 --vocab 768 --resume
+            fi
+            completed=$((completed + current))
+            echo "CHUNK_COMPLETE=$completed/$total"
+          done
+      - name: Upload final weights, tokenizer and metrics
         uses: actions/upload-artifact@v4
         with:
           name: iskra-continued-training
