@@ -1,0 +1,40 @@
+name: Inspect Iskra Runtime
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/inspect-runtime.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract runtime source
+        run: |
+          set -euo pipefail
+          mkdir project
+          unzip -q Iskra-2.0.0-final-download.zip -d project
+          ROOT=project/Iskra-2.0.0-final
+          {
+            echo "=== RUNTIME FILES ==="
+            find "$ROOT/app/src" -type f | sort
+            echo "=== JS / HTML CHAT FILES ==="
+            find "$ROOT/app/src" -type f \( -name '*.js' -o -name '*.html' \) -print0 | while IFS= read -r -d '' f; do
+              echo "===== $f ====="; sed -n '1,320p' "$f"
+            done
+            echo "=== MODEL / MEMORY KOTLIN ==="
+            find "$ROOT/app/src" -type f -name '*.kt' -print0 | while IFS= read -r -d '' f; do
+              if grep -Eqi 'transform|memory|chat|response|token|generate|infer' "$f"; then
+                echo "===== $f ====="; sed -n '1,360p' "$f"
+              fi
+            done
+          } > runtime-source.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iskra-runtime-source
+          path: runtime-source.txt
