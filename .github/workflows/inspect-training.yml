@@ -1,0 +1,43 @@
+name: Inspect Iskra Training Setup
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/inspect-training.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect archive and training assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p project report
+          unzip -q Iskra-2.0.0-final-download.zip -d project
+          {
+            echo "=== ARCHIVE ROOT ==="
+            find project -maxdepth 3 -type f | sort | head -300
+            echo
+            echo "=== TRAINING / MODEL / DATA FILES ==="
+            find project -type f | grep -Ei '(train|dataset|corpus|checkpoint|weight|token|model|config|vocab|memory|benchmark|eval)' | sort | head -500 || true
+            echo
+            echo "=== PYTHON ENTRYPOINTS ==="
+            find project -type f \( -name '*.py' -o -name '*.yaml' -o -name '*.yml' -o -name '*.toml' -o -name '*.json' \) | sort | head -500
+            echo
+            echo "=== TRAINING REFERENCES ==="
+            grep -RniE '7600|7,600|steps|checkpoint|epochs|train.py|learning.rate|learning_rate|batch_size' project --include='*.md' --include='*.py' --include='*.yml' --include='*.yaml' --include='*.toml' --include='*.json' 2>/dev/null | head -600 || true
+            echo
+            echo "=== ARCHIVE CHECK ==="
+            unzip -t Iskra-2.0.0-final-download.zip | tail -2
+          } | tee report/training-audit.txt
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iskra-training-audit
+          path: report/training-audit.txt
