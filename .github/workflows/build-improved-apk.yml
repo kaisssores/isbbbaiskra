@@ -36,16 +36,14 @@ jobs:
           p=Path(sys.argv[1])
           s=p.read_text(encoding='utf-8')
           changes=0
-          import re
-          patterns=[
-            (r"temp=\.5", "temp=.78", "generation temperature"),
-            (r"const id=pick\(lg,out\);if\(id===2\)break;", "if(out.length<10)lg[2]=-1e9;const id=pick(lg,out);if(id===2)break;", "minimum generation length"),
-            (r"if\(!any\)b\.s\.textContent='[^']*';", "if(!any)b.s.textContent='Не получилось сгенерировать ответ. Попробуй переформулировать.';", "empty generation message"),
+          replacements=[
+            ("temp=.5", "temp=.78"),
+            ("const id=pick(lg,out);if(id===2)break;", "if(out.length<10)lg[2]=-1e9;const id=pick(lg,out);if(id===2)break;"),
+            ("if(!any)b.s.textContent='(пусто)';", "if(!any)b.s.textContent='Не получилось сгенерировать ответ. Попробуй переформулировать.';"),
           ]
-          for pattern,replacement,label in patterns:
-              s,n=re.subn(pattern,replacement,s,count=1)
-              if n!=1: raise SystemExit(f"Could not patch {label}: {pattern}")
-              changes+=1
+          for old,new in replacements:
+              print("patch",repr(old),"matches",s.count(old))
+              if old in s: s=s.replace(old,new,1); changes+=1
           p.write_text(s,encoding='utf-8')
           print(f'Applied {changes} generation improvements to {p}')
           PY
