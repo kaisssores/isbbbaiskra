@@ -15,26 +15,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Inspect training source and data
+        shell: bash
         run: |
           set -euo pipefail
           mkdir project
           unzip -q Iskra-2.0.0-final-download.zip -d project
           ROOT=project/Iskra-2.0.0-final
           {
-            for f in core/train.py core/tokenizer.py core/model.py core/README.md core/checkpoints/history.json core/checkpoints/report.json core/checkpoints/tokenizer.json core/data/train/foundations.txt core/data/evaluation/qa_v1.jsonl; do
-              echo "===== $f (bytes=$(wc -c < "$ROOT/$f")) ====="
-              sed -n '1,260p' "$ROOT/$f"
-              echo
+            for f in core/train.py core/tokenizer.py core/model.py core/README.md core/checkpoints/history.json core/checkpoints/report.json core/checkpoints/tokenizer.json core/data/train/foundations.txt core/data/evaluation/qa_v1.jsonl app/src/main/java/com/example/iskra/core/ByteBpeTokenizer.kt; do
+              if [ -f "$ROOT/$f" ]; then
+                echo "===== $f (bytes=$(wc -c < "$ROOT/$f")) ====="
+                sed -n '1,320p' "$ROOT/$f"
+                echo
+              fi
             done
-            echo "===== CHECKPOINT METADATA ====="
-            python - <<'PY'
-          import torch
-          p='project/Iskra-2.0.0-final/core/checkpoints/best.pt'
-          c=torch.load(p,map_location='cpu',weights_only=False)
-          print({k:v for k,v in c.items() if k!='model'})
-          print('tensor_count',len(c['model']))
-          for k,v in list(c['model'].items())[:12]: print(k,tuple(v.shape))
-          PY
+            echo "===== CHECKPOINT FILE ====="
+            ls -lh "$ROOT/core/checkpoints/best.pt"
+            echo "===== OTHER DATA FILES ====="
+            find "$ROOT/core/data" -type f -printf '%p %s bytes\n' | sort
           } > training-details.txt
       - uses: actions/upload-artifact@v4
         with:
