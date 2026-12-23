@@ -1,0 +1,32 @@
+name: Iskra continued training
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: "Additional optimizer steps"
+        required: true
+        default: "7600"
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project and inspect training pipeline
+        run: |
+          set -euxo pipefail
+          mkdir -p work
+          unzip -q Iskra-2.0.0-final-download.zip -d work
+          find work -type f | sort | head -300
+          echo "=== TRAINING ENTRYPOINTS ==="
+          find work -type f \( -name 'train.py' -o -iname '*token*.py' -o -iname '*dataset*.py' -o -iname '*model*.py' -o -iname '*checkpoint*' \) -print
+          echo "=== PYTHON PROJECT CONFIG ==="
+          find work -type f \( -name 'requirements*.txt' -o -name 'pyproject.toml' -o -name 'setup.py' \) -print
+          echo "=== DOMAIN DATA ==="
+          cat training/iskra_domain_clean.jsonl
+      - name: Publish inspected source
+        uses: actions/upload-artifact@v4
+        with:
+          name: iskra-training-source-inspection
+          path: work/
+          retention-days: 7
