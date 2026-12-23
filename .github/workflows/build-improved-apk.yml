@@ -27,7 +27,8 @@ jobs:
           set -euo pipefail
           mkdir project
           unzip -q Iskra-2.0.0-final-download.zip -d project
-          ROOT="$(find project -type f -path '*/app/src/main/assets/Iskra.html' -print -quit | xargs dirname | xargs dirname | xargs dirname | xargs dirname)"
+          FILE="$(find project -type f -path '*/app/src/main/assets/Iskra.html' -print -quit)"
+          ROOT="$(dirname "$(dirname "$(dirname "$(dirname "$(dirname "$FILE")")")")")"
           HTML="$ROOT/app/src/main/assets/Iskra.html"
           test -f "$HTML"
           python3 - "$HTML" <<'PY'
